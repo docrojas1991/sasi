@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  telar-platform:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: always
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.telar.rule=HostRegexp(`^[a-zA-Z0-9-]+\\.vixoradigital\\.com$`) || HostRegexp(`{subdomain:[a-z0-9-]+}.vixoradigital.com`) || Host(`vixoradigital.com`) || Host(`sas.vixoradigital.com`)"
+      - "traefik.http.routers.telar.entrypoints=web,websecure"
+      - "traefik.http.routers.telar.tls=true"
+      - "traefik.http.routers.telar.tls.certresolver=letsencrypt"
+      - "traefik.http.services.telar.loadbalancer.server.port=80"

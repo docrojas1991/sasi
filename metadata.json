@@ -1,0 +1,6 @@
+{
+  "name": "Telar Multi-Tenant Platform",
+  "description": "Multi-tenant SaaS platform for SMBs with website management, subdomain routing, MCP AI tools, and CRM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
