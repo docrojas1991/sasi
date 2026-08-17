@@ -358,33 +358,7 @@ export function TenantFacturacion() {
 
 /* ================= INTEGRACIONES (tenant) ================= */
 
-export function TenantIntegraciones() {
-  const { connectors, toggleConnector, toast, activeTenant } = useStore();
-  return (
-    <div className="space-y-5">
-      <p className="text-[13.5px] text-mut">
-        Conecta las herramientas de <strong className="text-ink">{activeTenant.name}</strong>. Cada conexión es por tenant — tus claves nunca se mezclan con las de otros negocios.
-      </p>
-      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
-        {connectors.map((c) => (
-          <div key={c.id} className={`bg-card border rounded-lg p-5 flex items-start justify-between gap-4 transition-colors ${c.enabled ? "border-moss/35" : "border-line"}`}>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <span className={`w-9 h-9 rounded-md font-display font-bold text-sm flex items-center justify-center ${c.enabled ? "bg-moss text-foam" : "bg-tx/8 text-mut"}`}>{c.name[0]}</span>
-                <div>
-                  <div className="font-semibold text-ink text-[14px]">{c.name}</div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-mut">{c.cat}</div>
-                </div>
-              </div>
-              <p className="text-[12px] text-mut mt-2.5 leading-relaxed">{c.desc}</p>
-            </div>
-            <Toggle on={c.enabled} label={`toggle ${c.name}`} onChange={() => { toggleConnector(c.id); toast(`${c.name} ${c.enabled ? "desconectado" : "conectado"} para tu negocio`); }} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
+export { TenantIntegraciones } from "./TenantIntegracionesModal";
 
 /* ================= AJUSTES ================= */
 

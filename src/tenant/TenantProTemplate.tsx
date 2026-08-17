@@ -1,6 +1,6 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { I } from "../components/icons";
-import { Avatar, Badge, Reveal } from "../components/ui";
+import { Badge, Reveal } from "../components/ui";
 import type { Tenant } from "../lib/data";
 
 interface TenantProTemplateProps {
@@ -11,22 +11,48 @@ interface TenantProTemplateProps {
 
 export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplateProps) {
   const [activePage, setActivePage] = useState("inicio");
-  const [activeCategoryFilter, setActiveCategoryFilter] = useState("todos");
+  const [selectedBookingItem, setSelectedBookingItem] = useState<string | null>(null);
 
-  // Lead form
+  // Form states
   const [leadName, setLeadName] = useState("");
   const [leadContact, setLeadContact] = useState("");
   const [leadService, setLeadService] = useState("");
+  const [leadDate, setLeadDate] = useState("");
   const [leadMsg, setLeadMsg] = useState("");
   const [leadSent, setLeadSent] = useState(false);
 
+  // Floating Chatbot Widget (Customer Facing)
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<Array<{ sender: "bot" | "user"; text: string }>>([
+    { sender: "bot", text: `¡Hola! Bienvenido a ${t.name}. ¿Deseas agendar una cita, consultar precios o hablar por WhatsApp?` },
+  ]);
+  const [userChatInput, setUserChatInput] = useState("");
+
+  // Checkout modal simulation
+  const [checkoutModal, setCheckoutModal] = useState<{ open: boolean; item: any | null }>({ open: false, item: null });
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+
+  // Integration configs from localStorage for this tenant
+  const [configs] = useState<any>(() => {
+    try {
+      const saved = localStorage.getItem(`vixora_integrations_${t.id}`);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {
+      cn_01: { apiKey: "pk_live_default", enabled: true },
+      cn_08: { phoneNumber: t.phone || "+1 (555) 019-2210", enabled: true },
+      cn_05: { enabled: true },
+    };
+  });
+
   const site = t.site;
-  const page = site.pages.find((p) => p.id === activePage) ?? site.pages[0];
+  const whatsappNumber = configs?.cn_08?.phoneNumber || t.phone || "+15550192210";
+  const cleanPhone = whatsappNumber.replace(/[^0-9]/g, "");
 
   const handleSubmitLead = (e: React.FormEvent) => {
     e.preventDefault();
     if (!leadName.trim() || !leadContact.trim()) return;
-    const fullMsg = `Servicio: ${leadService || "General"} | ${leadMsg.trim() || "Consulta desde la web"}`;
+    const fullMsg = `Servicio: ${leadService || selectedBookingItem || "General"} | Fecha: ${leadDate || "Inmediata"} | Detalle: ${leadMsg.trim() || "Solicitud web"}`;
     if (onSendLead) {
       onSendLead(leadName.trim(), leadContact.trim(), fullMsg);
     }
@@ -35,86 +61,92 @@ export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplatePr
       setLeadName("");
       setLeadContact("");
       setLeadService("");
+      setLeadDate("");
       setLeadMsg("");
       setLeadSent(false);
-    }, 4500);
+    }, 5000);
+  };
+
+  const handleSendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userChatInput.trim()) return;
+    const query = userChatInput.trim();
+    setChatMessages((prev) => [...prev, { sender: "user", text: query }]);
+    setUserChatInput("");
+
+    setTimeout(() => {
+      let botResponse = `Con gusto te ayudamos en ${t.name}. Puedes dejarnos tus datos en el formulario de contacto o llamarnos directamente al ${t.phone || "nuestro teléfono"}.`;
+      if (query.toLowerCase().includes("precio") || query.toLowerCase().includes("costo") || query.toLowerCase().includes("cuanto")) {
+        botResponse = `Nuestros servicios profesionales tienen tarifas transparentes desde las más básicas hasta paquetes integrales. Puedes ver la lista completa en la sección 'Servicios' o agendar una llamada.`;
+      } else if (query.toLowerCase().includes("cita") || query.toLowerCase().includes("reserva") || query.toLowerCase().includes("horario")) {
+        botResponse = `¡Perfecto! Atendemos de Lunes a Sábado de 09:00 a 19:00 en ${t.city}. Selecciona un horario en nuestro formulario de abajo para reservar tu turno.`;
+      } else if (query.toLowerCase().includes("donde") || query.toLowerCase().includes("ubicacion") || query.toLowerCase().includes("direccion")) {
+        botResponse = `Estamos ubicados céntricamente en ${t.city}. Revisa el mapa interactivo de Google Maps al final de la página.`;
+      }
+
+      setChatMessages((prev) => [...prev, { sender: "bot", text: botResponse }]);
+    }, 700);
   };
 
   // Category specific data generation
   const getCategoryData = () => {
     const cat = t.category.toLowerCase();
-    if (cat.includes("restaurante") || cat.includes("gourmet") || cat.includes("comida") || cat.includes("reposter")) {
+    if (cat.includes("restaurante") || cat.includes("gourmet") || cat.includes("comida") || cat.includes("bar")) {
       return {
-        badge: "⭐ 4.9 · La mejor experiencia gastronómica",
-        ctaText: "Reservar Mesa / Pedir",
-        itemsTitle: "Nuestras Especialidades y Menú",
+        badge: "⭐ 4.9 · Experiencia Gastronómica Destacada",
+        heroSubtitle: `Los mejores sabores e ingredientes frescos de ${t.city}. Reserva tu mesa en línea o pide para llevar en segundos.`,
+        ctaText: "Reservar Mesa / Ordenar",
+        itemsTitle: "Menú y Especialidades",
         items: [
-          { name: "Corte de Tomahawk a la Brasa", desc: "800g de carne madurada 30 días, patatas rústicas y sal marina.", price: "$38.00", tag: "Especialidad", icon: "fire" },
-          { name: "Hamburguesa Trufada Artisan", desc: "Carne de wagyu, queso brie fundido, cebolla caramelizada y salsa de trufa.", price: "$18.50", tag: "Top Ventas", icon: "sparkles" },
-          { name: "Risotto de Setas & Parmesano", desc: "Arroz carnaroli con setas silvestres, aceite de trufa y virutas de queso.", price: "$16.00", tag: "Vegetariano", icon: "check" },
-          { name: "Tarta de Queso Fluida Artisan", desc: "Elaborada a diario con queso cremoso curado y mermelada de frutos rojos.", price: "$8.50", tag: "Postre Estrella", icon: "heart" },
+          { id: "m1", name: "Corte Tomahawk Madurado", desc: "800g de corte premium a la brasa con patatas rústicas y sal marina ahumada.", price: 38.0, formatted: "$38.00", tag: "Especialidad" },
+          { id: "m2", name: "Hamburguesa Trufada Artisan", desc: "Carne wagyu, queso brie fundido, cebolla caramelizada y salsa de trufa negra.", price: 18.5, formatted: "$18.50", tag: "Top Ventas" },
+          { id: "m3", name: "Risotto de Setas & Parmesano", desc: "Arroz carnaroli con setas silvestres de temporada, aceite de trufa y virutas de queso.", price: 16.0, formatted: "$16.00", tag: "Vegetariano" },
+          { id: "m4", name: "Tarta de Queso Fluida Artisan", desc: "Elaborada artesanalmente a diario con queso curado y coulis de frutos rojos.", price: 8.5, formatted: "$8.50", tag: "Postre Estrella" },
         ],
         reviews: [
-          { name: "Carlos M.", text: "¡La mejor carne de la ciudad! El ambiente es espectacular y el servicio de primera.", rating: 5 },
-          { name: "Elena R.", text: "Impresionante la tarta de queso y la atención. Volveremos sin duda esta semana.", rating: 5 },
-          { name: "Javier P.", text: "Reservamos online en 1 minuto. Todo riquísimo y la carne a punto perfecto.", rating: 5 },
+          { name: "Carlos Mendoza", text: "La mejor carne de la ciudad. El servicio fue impecable y el ambiente extraordinario.", rating: 5 },
+          { name: "Elena Ramos", text: "Pedimos por la web y la comida llegó caliente y puntual. Repetiremos seguro.", rating: 5 },
+          { name: "Javier Pardo", text: "Reservamos mesa en 1 minuto. Todo riquísimo y atención insuperable.", rating: 5 },
         ],
       };
     }
 
-    if (cat.includes("salud") || cat.includes("fisio") || cat.includes("médic") || cat.includes("dent")) {
+    if (cat.includes("salud") || cat.includes("fisio") || cat.includes("médic") || cat.includes("dent") || cat.includes("clínica")) {
       return {
-        badge: "🩺 100% Profesionales Certificados",
-        ctaText: "Solicitar Cita Previa",
+        badge: "🩺 100% Profesionales de Salud Colegiados",
+        heroSubtitle: `Atención médica y bienestar de máxima confianza en ${t.city}. Tecnología diagnóstica y tratamientos de vanguardia.`,
+        ctaText: "Pedir Cita Online",
         itemsTitle: "Tratamientos y Servicios Médicos",
         items: [
-          { name: "Evaluación Fisioterapéutica Completa", desc: "Diagnóstico personalizado, ecografía musculoesquelética y plan terapéutico.", price: "$50.00", tag: "Primera Cita", icon: "activity" },
-          { name: "Terapia Manual & Osteopatía", desc: "Alivio del dolor de espalda, cervicales y lesiones deportivas avanzadas.", price: "$45.00", tag: "Más Demandado", icon: "shield" },
-          { name: "Rehabilitación Funcional 360", desc: "Recuperación post-quirúrgica y reentrenamiento muscular supervisado.", price: "$60.00", tag: "Especializado", icon: "zap" },
-          { name: "Electrolisis Percutánea Terapéutica", desc: "Tratamiento invasivo guiado por ecografía para tendinopatías crónicas.", price: "$65.00", tag: "Tecnología Avanzada", icon: "cpu" },
+          { id: "s1", name: "Evaluación Diagnóstica Completa", desc: "Consulta exhaustiva con diagnóstico computarizado y plan terapéutico a medida.", price: 50.0, formatted: "$50.00", tag: "Primera Consulta" },
+          { id: "s2", name: "Tratamiento Terapéutico Especializado", desc: "Sesión completa con aparatología avanzada y fisioterapia personalizada.", price: 45.0, formatted: "$45.00", tag: "Más Solicitado" },
+          { id: "s3", name: "Rehabilitación Funcional 360", desc: "Reentrenamiento musculoesquelético y seguimiento clínico continuo.", price: 60.0, formatted: "$60.00", tag: "Recuperación" },
+          { id: "s4", name: "Revisión Preventiva Anual", desc: "Chequeo integral con informe detallado y recomendaciones de hábitos.", price: 35.0, formatted: "$35.00", tag: "Preventivo" },
         ],
         reviews: [
-          { name: "Dra. Sofía B.", text: "Llegué con un dolor lumbar agudo y en 3 sesiones volví a entrenar sin molestias.", rating: 5 },
-          { name: "Manuel G.", text: "Trato súper humano y profesional. El equipo de fisioterapeutas es de 10.", rating: 5 },
-          { name: "Laura T.", text: "Puntualidad, instalaciones pulcras y tecnología de vanguardia.", rating: 5 },
+          { name: "Dra. Sofía Blanco", text: "Excelente trato profesional. Aliviaron mi molestia desde la primera sesión.", rating: 5 },
+          { name: "Manuel Gutiérrez", text: "Instalaciones impecables y doctores muy atentos. Muy recomendables.", rating: 5 },
+          { name: "Laura Torres", text: "Puntualidad rigurosa y gran transparencia en los presupuestos.", rating: 5 },
         ],
       };
     }
 
-    if (cat.includes("moda") || cat.includes("boutique") || cat.includes("ropa")) {
-      return {
-        badge: "✨ Nueva Colección 2026 · Edición Limitada",
-        ctaText: "Agendar Asesoría VIP",
-        itemsTitle: "Piezas Destacadas & Alta Costura",
-        items: [
-          { name: "Vestido de Noche Velvet Noir", desc: "Confección artesanal en seda y terciopelo importado de Milán.", price: "$240.00", tag: "Exclusivo", icon: "sparkles" },
-          { name: "Chaqueta Blazer Tailored Fit", desc: "Corte entallado de diseño italiano con botones bañados en oro.", price: "$195.00", tag: "Tendencia", icon: "heart" },
-          { name: "Conjunto Lino Pure Summer", desc: "Pantalón de tiro alto y top asimétrico en lino 100% orgánico.", price: "$140.00", tag: "Eco Luxury", icon: "sun" },
-          { name: "Bolso de Mano Cuero Artisan", desc: "Piel legítima hecha a mano con acabados metálicos satinados.", price: "$160.00", tag: "Accesorios", icon: "bag" },
-        ],
-        reviews: [
-          { name: "Patricia V.", text: "La confección es insuperable. El vestido me quedó exacto a medida.", rating: 5 },
-          { name: "Lucía A.", text: "La experiencia de atención VIP en el atelier fue mágica. Recomendada 100%.", rating: 5 },
-          { name: "Carla D.", text: "Ropa elegante y con una calidad de materiales premium que no se encuentra fácil.", rating: 5 },
-        ],
-      };
-    }
-
-    // General / Tech / Servicios
+    // Default / Services / Tech
     return {
-      badge: "⚡ Servicio Profesional · Garantía de Satisfacción",
-      ctaText: "Pedir Presupuesto Gratuito",
+      badge: "⚡ Servicio Profesional Garantizado",
+      heroSubtitle: `Soluciones profesionales con garantía de calidad y atención rápida y directa en ${t.city}.`,
+      ctaText: "Solicitar Presupuesto / Contactar",
       itemsTitle: "Nuestros Servicios Destacados",
       items: [
-        { name: "Servicio Integral Express", desc: "Diagnóstico técnico en 15 min con presupuesto transparente e inmediato.", price: "Desde $35", tag: "Rápido", icon: "zap" },
-        { name: "Mantenimiento Preventivo 360", desc: "Revisión completa de sistemas, calibración y garantía por escrito.", price: "Desde $65", tag: "Recomendado", icon: "shield" },
-        { name: "Asesoría & Consultoría Especializada", desc: "Atención personalizada para proyectos a medida de cualquier escala.", price: "Desde $90", tag: "A Medida", icon: "cpu" },
-        { name: "Soporte Técnico Prioritario", desc: "Resolución de incidencias 24/7 con técnico asignado en tu ubicación.", price: "Desde $120", tag: "Premium", icon: "activity" },
+        { id: "g1", name: "Servicio Integral Estándar", desc: "Diagnóstico y ejecución completa con materiales de primera línea.", price: 49.0, formatted: "$49.00", tag: "Recomendado" },
+        { id: "g2", name: "Mantenimiento Preventivo", desc: "Revisión técnica periódica con informe de estado y garantía por escrito.", price: 79.0, formatted: "$79.00", tag: "Popular" },
+        { id: "g3", name: "Atención Prioritaria / Urgente", desc: "Respuesta inmediata en menos de 2 horas con técnico asignado en tu zona.", price: 120.0, formatted: "$120.00", tag: "Express" },
+        { id: "g4", name: "Consultoría y Asesoría a Medida", desc: "Diseño y planificación adaptada exactamente a las necesidades de tu proyecto.", price: 95.0, formatted: "$95.00", tag: "Personalizado" },
       ],
       reviews: [
-        { name: "Roberto F.", text: "Resolvieron mi problema en menos de 2 horas. Claridad total en el precio.", rating: 5 },
-        { name: "Marta K.", text: "Atención fantástica. El equipo es súper honesto y profesional.", rating: 5 },
-        { name: "Diego S.", text: "Excelente relación calidad-precio y garantía real por escrito.", rating: 5 },
+        { name: "Roberto Fuentes", text: "Cumplieron los plazos prometidos con una calidad excelente. Trato de 10.", rating: 5 },
+        { name: "Marta Kramer", text: "Muy fáciles de contactar por WhatsApp y resolvieron todo en el mismo día.", rating: 5 },
+        { name: "Diego Soto", text: "Gran relación calidad-precio. Los volveré a contratar sin dudarlo.", rating: 5 },
       ],
     };
   };
@@ -122,10 +154,10 @@ export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplatePr
   const catData = getCategoryData();
 
   return (
-    <div className="min-h-screen bg-[#0f0d15] text-[#e7e0ed] font-sans selection:bg-[#8b5cf6] selection:text-white">
-      {/* -------- TOP BRAND NAVBAR (Glassmorphic) -------- */}
-      <header className="sticky top-0 z-40 bg-[#15121b]/80 backdrop-blur-xl border-b border-white/10 px-6 lg:px-12 py-4 flex items-center justify-between gap-4 transition-all">
-        <div className="flex items-center gap-3.5">
+    <div className="min-h-screen bg-[#0d0b12] text-[#f1edf7] font-sans selection:bg-[#8b5cf6] selection:text-white relative">
+      {/* -------- NAVBAR PROFESIONAL -------- */}
+      <header className="sticky top-0 z-40 bg-[#13101c]/90 backdrop-blur-xl border-b border-white/10 px-5 sm:px-10 py-3.5 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
           <span
             className="w-10 h-10 rounded-xl font-bold text-white text-lg flex items-center justify-center shadow-lg"
             style={{ background: t.site.themeColor || "#8b5cf6" }}
@@ -133,347 +165,408 @@ export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplatePr
             {t.name.slice(0, 1)}
           </span>
           <div>
-            <div className="font-bold text-lg leading-none text-white tracking-tight">{t.name}</div>
-            <div className="font-mono text-[11px] text-[#cbc3d7] mt-0.5">{t.category} · {t.city}</div>
+            <div className="font-bold text-base sm:text-lg text-white leading-tight">{t.name}</div>
+            <div className="font-mono text-[11px] text-[#cbc3d7]">{t.category} · {t.city}</div>
           </div>
         </div>
 
-        {/* Page Nav */}
-        <div className="hidden md:flex items-center gap-1 bg-[#1d1a23] border border-white/10 p-1.5 rounded-full">
-          {site.pages.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => setActivePage(p.id)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                activePage === p.id
-                  ? "bg-[#8b5cf6] text-white shadow-[0_0_15px_rgba(139,92,246,0.4)]"
-                  : "text-[#cbc3d7] hover:text-white hover:bg-white/5"
-              }`}
-            >
-              {p.name}
-            </button>
-          ))}
+        {/* Links */}
+        <div className="hidden md:flex items-center gap-1 bg-[#1c1827] border border-white/10 p-1 rounded-full text-xs font-semibold">
+          <button onClick={() => setActivePage("inicio")} className={`px-4 py-1.5 rounded-full transition-all ${activePage === "inicio" ? "bg-[#8b5cf6] text-white" : "text-[#cbc3d7] hover:text-white"}`}>Inicio</button>
+          <a href="#servicios" className="px-4 py-1.5 rounded-full text-[#cbc3d7] hover:text-white transition-all">Servicios</a>
+          <a href="#testimonios" className="px-4 py-1.5 rounded-full text-[#cbc3d7] hover:text-white transition-all">Opiniones</a>
+          <a href="#contacto" className="px-4 py-1.5 rounded-full text-[#cbc3d7] hover:text-white transition-all">Contacto</a>
         </div>
 
-        {/* CTA Header Button */}
-        <a
-          href="#contacto"
-          className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold text-white shadow-[0_0_20px_rgba(139,92,246,0.35)] transition-all hover:scale-105 active:scale-95"
-          style={{ background: t.site.themeColor || "#8b5cf6" }}
-        >
-          {catData.ctaText} →
-        </a>
+        {/* CTA Direct Contact */}
+        <div className="flex items-center gap-2.5">
+          <a
+            href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hola ${t.name}, vi su sitio web y me gustaría información.`)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="hidden sm:inline-flex items-center gap-1.5 bg-[#25D366]/20 hover:bg-[#25D366]/30 text-[#25D366] border border-[#25D366]/40 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm"
+          >
+            <I name="whatsapp" className="w-3.5 h-3.5 text-[#25D366]" /> WhatsApp Directo
+          </a>
+          <a
+            href="#contacto"
+            className="bg-[#8b5cf6] hover:bg-[#7c3aed] text-white font-bold text-xs px-4 py-2 rounded-full transition-all shadow-[0_0_20px_rgba(139,92,246,0.3)]"
+          >
+            {catData.ctaText}
+          </a>
+        </div>
       </header>
 
       {/* -------- HERO SECTION -------- */}
-      <section className="relative py-20 lg:py-28 px-6 lg:px-12 overflow-hidden bg-grid-tex">
-        {/* Glow backdrop blobs */}
-        <div
-          className="absolute -top-20 left-1/2 -translate-x-1/2 w-[600px] h-[350px] rounded-full blur-[140px] opacity-25 pointer-events-none"
-          style={{ background: t.site.themeColor || "#8b5cf6" }}
-        />
+      <section className="relative pt-20 pb-28 px-6 sm:px-12 max-w-6xl mx-auto text-center overflow-hidden">
+        <div className="inline-flex items-center gap-2 bg-[#8b5cf6]/15 border border-[#8b5cf6]/35 rounded-full px-4 py-1.5 text-xs font-semibold text-[#c4b5fd] mb-6">
+          <span className="w-2 h-2 rounded-full bg-[#8b5cf6] anim-pulse-dot" />
+          {catData.badge}
+        </div>
 
-        <div className="max-w-4xl mx-auto text-center relative z-10 space-y-6">
-          <Reveal>
-            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-white/15 bg-white/5 backdrop-blur-md font-mono text-xs text-[#d0bcff] font-semibold tracking-wider uppercase">
-              <span className="w-2 h-2 rounded-full bg-[#d0bcff] anim-pulse-dot" />
-              {catData.badge}
-            </span>
-          </Reveal>
+        <h1 className="font-display font-black text-3xl sm:text-5xl lg:text-6xl text-white tracking-tight leading-[1.1] max-w-4xl mx-auto">
+          {t.site.pages[0]?.sections[0]?.heading || `Servicios de ${t.category} de Primera Calidad en ${t.city}`}
+        </h1>
 
-          <Reveal delay={100}>
-            <h1 className="font-bold text-4xl sm:text-6xl lg:text-7xl tracking-tight text-white leading-[1.08]">
-              {page.sections[0]?.heading || t.name}
-            </h1>
-          </Reveal>
+        <p className="mt-6 text-base sm:text-lg text-[#cbc3d7] max-w-2xl mx-auto leading-relaxed">
+          {t.site.pages[0]?.sections[0]?.text || catData.heroSubtitle}
+        </p>
 
-          <Reveal delay={200}>
-            <p className="text-lg sm:text-xl text-[#cbc3d7] max-w-2xl mx-auto leading-relaxed">
-              {page.sections[0]?.text || `Bienvenido a ${t.name}. Ofrecemos los mejores servicios de ${t.category.toLowerCase()} en ${t.city}.`}
-            </p>
-          </Reveal>
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+          <a
+            href="#servicios"
+            className="bg-[#8b5cf6] hover:bg-[#7c3aed] text-white font-bold text-sm px-7 py-3.5 rounded-full shadow-[0_0_30px_rgba(139,92,246,0.5)] transition-all hover:scale-105 active:scale-95"
+          >
+            Explorar Servicios & Precios ↓
+          </a>
+          <a
+            href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hola ${t.name}, deseo consultar sus servicios.`)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="bg-[#1f1a2e] hover:bg-[#2a243d] text-white border border-white/15 font-bold text-sm px-6 py-3.5 rounded-full transition-all flex items-center gap-2"
+          >
+            <I name="whatsapp" className="w-4 h-4 text-[#25D366]" /> Escribir por WhatsApp
+          </a>
+        </div>
+      </section>
 
-          <Reveal delay={300}>
-            <div className="pt-4 flex flex-wrap items-center justify-center gap-4">
-              <a
-                href="#contacto"
-                className="px-8 py-4 rounded-full font-bold text-sm text-white shadow-[0_0_30px_rgba(139,92,246,0.4)] transition-all hover:scale-105 active:scale-95 flex items-center gap-2"
-                style={{ background: t.site.themeColor || "#8b5cf6" }}
+      {/* -------- SERVICIOS CON CHECKOUT STRIPE -------- */}
+      <section id="servicios" className="py-20 px-6 sm:px-12 bg-[#13101c] border-y border-white/10">
+        <div className="max-w-6xl mx-auto">
+          <div className="text-center max-w-2xl mx-auto mb-14">
+            <h2 className="font-display font-bold text-2xl sm:text-4xl text-white">{catData.itemsTitle}</h2>
+            <p className="text-sm text-[#cbc3d7] mt-3">Precios claros, sin cargos ocultos. Puedes reservar con cita o pagar directamente con tarjeta.</p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {catData.items.map((item) => (
+              <div
+                key={item.id}
+                className="bg-[#1a1626] border border-white/10 hover:border-[#8b5cf6]/50 rounded-2xl p-6 flex flex-col justify-between transition-all group hover:shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
               >
-                {page.sections[0]?.cta || catData.ctaText} →
-              </a>
-              <a
-                href={`tel:${t.phone}`}
-                className="px-6 py-4 rounded-full font-semibold text-sm border border-white/15 bg-white/5 text-white hover:bg-white/10 transition-colors"
-              >
-                📞 Contactar ({t.phone})
-              </a>
-            </div>
-          </Reveal>
-        </div>
-
-        {/* Featured Visual Canvas (Glassmorphic Mockup) */}
-        <Reveal delay={400} className="mt-14 max-w-4xl mx-auto">
-          <div className="rounded-2xl border border-white/15 bg-[#1d1a23]/90 backdrop-blur-xl p-6 sm:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.6)] relative overflow-hidden">
-            <div className="flex items-center justify-between pb-6 border-b border-white/10 mb-6">
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-[#ffb4ab]/80" />
-                <span className="w-3 h-3 rounded-full bg-[#ffb869]/80" />
-                <span className="w-3 h-3 rounded-full bg-[#d0bcff]/80" />
-              </div>
-              <div className="font-mono text-xs text-[#cbc3d7]">
-                {t.slug}.vixoradigital.com · {t.city}
-              </div>
-              <Badge tone="green" dot>Negocio Verificado</Badge>
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-4">
-              <div className="bg-[#211e27] border border-white/10 rounded-xl p-4">
-                <div className="text-xs text-[#958ea0] font-mono uppercase">Calificación</div>
-                <div className="text-2xl font-bold text-white mt-1">⭐ 4.9 / 5.0</div>
-                <div className="text-[11px] text-[#d0bcff] mt-0.5">Basado en 850+ opiniones</div>
-              </div>
-              <div className="bg-[#211e27] border border-white/10 rounded-xl p-4">
-                <div className="text-xs text-[#958ea0] font-mono uppercase">Ubicación</div>
-                <div className="text-2xl font-bold text-white mt-1">{t.city}</div>
-                <div className="text-[11px] text-[#cbc3d7] mt-0.5">Atención presencial & online</div>
-              </div>
-              <div className="bg-[#211e27] border border-white/10 rounded-xl p-4">
-                <div className="text-xs text-[#958ea0] font-mono uppercase">Garantía</div>
-                <div className="text-2xl font-bold text-white mt-1">100% Calidad</div>
-                <div className="text-[11px] text-emerald-400 mt-0.5">✓ Servicio garantizado</div>
-              </div>
-            </div>
-          </div>
-        </Reveal>
-      </section>
-
-      {/* -------- FEATURED PRODUCTS / SERVICES GRID -------- */}
-      <section className="py-20 px-6 lg:px-12 bg-[#15121b] relative border-t border-white/10">
-        <div className="max-w-6xl mx-auto space-y-12">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <span className="font-mono text-xs text-[#d0bcff] uppercase tracking-widest font-bold">Catálogo Destacado</span>
-            <h2 className="text-3xl sm:text-4xl font-bold text-white">{catData.itemsTitle}</h2>
-            <p className="text-[#cbc3d7] text-sm">
-              Descubre nuestra oferta principal diseñada para ofrecerte la máxima calidad.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {catData.items.map((item, idx) => (
-              <Reveal key={item.name} delay={idx * 100}>
-                <div className="lens-card rounded-2xl p-6 h-full flex flex-col justify-between group">
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="w-10 h-10 rounded-xl bg-[#8b5cf6]/15 border border-[#8b5cf6]/30 text-[#d0bcff] flex items-center justify-center">
-                        <I name={item.icon as any} className="w-5 h-5" />
-                      </span>
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider bg-[#d0bcff]/15 text-[#d0bcff] border border-[#d0bcff]/30 px-2.5 py-1 rounded-full">
-                        {item.tag}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h3 className="font-bold text-lg text-white group-hover:text-[#d0bcff] transition-colors">
-                        {item.name}
-                      </h3>
-                      <p className="text-xs text-[#cbc3d7] mt-2 leading-relaxed">
-                        {item.desc}
-                      </p>
-                    </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#a78bfa] bg-[#8b5cf6]/15 border border-[#8b5cf6]/30 px-2.5 py-0.5 rounded-full">
+                      {item.tag}
+                    </span>
+                    <span className="font-mono font-black text-lg text-white">{item.formatted}</span>
                   </div>
-
-                  <div className="pt-5 mt-4 border-t border-white/10 flex items-center justify-between">
-                    <span className="font-mono font-bold text-lg text-white">{item.price}</span>
-                    <a
-                      href="#contacto"
-                      className="text-xs font-bold text-[#d0bcff] hover:text-white transition-colors"
-                    >
-                      Reservar →
-                    </a>
-                  </div>
+                  <h3 className="font-bold text-base text-white group-hover:text-[#c4b5fd] transition-colors">{item.name}</h3>
+                  <p className="text-xs text-[#cbc3d7] mt-2 leading-relaxed">{item.desc}</p>
                 </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
 
-      {/* -------- TESTIMONIALS SECTION -------- */}
-      <section className="py-20 px-6 lg:px-12 bg-[#0f0d15] relative border-t border-white/10">
-        <div className="max-w-6xl mx-auto space-y-12">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <span className="font-mono text-xs text-[#ffb869] uppercase tracking-widest font-bold">Opiniones Verificadas</span>
-            <h2 className="text-3xl sm:text-4xl font-bold text-white">Lo que dicen nuestros clientes</h2>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            {catData.reviews.map((rev, i) => (
-              <Reveal key={i} delay={i * 120}>
-                <div className="bg-[#1d1a23] border border-white/10 rounded-2xl p-6 space-y-4 hover:border-white/20 transition-all">
-                  <div className="flex items-center gap-1 text-[#ffb869] text-sm">
-                    {"★".repeat(rev.rating)}
-                  </div>
-                  <p className="text-sm text-[#cbc3d7] italic leading-relaxed">
-                    "{rev.text}"
-                  </p>
-                  <div className="flex items-center gap-3 pt-2">
-                    <Avatar name={rev.name} size={32} />
-                    <div>
-                      <div className="text-xs font-bold text-white">{rev.name}</div>
-                      <div className="text-[10.5px] text-emerald-400 font-mono">✓ Cliente Verificado</div>
-                    </div>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* -------- DYNAMIC CUSTOM SECTIONS EDITED IN EDITOR -------- */}
-      {page.sections.slice(1).map((sec, idx) => (
-        <section key={sec.id || idx} className="py-16 px-6 lg:px-12 bg-[#0f0d15] relative border-t border-white/10">
-          <div className="max-w-4xl mx-auto text-center space-y-4">
-            <Reveal>
-              <span className="font-mono text-xs text-[#d0bcff] uppercase tracking-widest font-bold bg-[#8b5cf6]/15 border border-[#8b5cf6]/30 px-3 py-1 rounded-full">
-                {sec.type || "Sección"}
-              </span>
-            </Reveal>
-            <Reveal delay={100}>
-              <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight">{sec.heading}</h2>
-            </Reveal>
-            <Reveal delay={200}>
-              <p className="text-base sm:text-lg text-[#cbc3d7] max-w-2xl mx-auto leading-relaxed">{sec.text}</p>
-            </Reveal>
-            {sec.cta && (
-              <Reveal delay={300}>
-                <div className="pt-2">
+                <div className="mt-6 pt-4 border-t border-white/10 space-y-2">
+                  <button
+                    onClick={() => {
+                      setCheckoutModal({ open: true, item });
+                      setPaymentSuccess(false);
+                    }}
+                    className="w-full bg-[#8b5cf6] hover:bg-[#7c3aed] text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5"
+                  >
+                    <I name="card" className="w-3.5 h-3.5" /> Pagar Online (Stripe)
+                  </button>
                   <a
                     href="#contacto"
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-bold text-white shadow-lg transition-transform hover:scale-105"
-                    style={{ background: t.site.themeColor || "#8b5cf6" }}
+                    onClick={() => {
+                      setSelectedBookingItem(item.name);
+                      setLeadService(item.name);
+                    }}
+                    className="w-full text-center block text-xs font-semibold text-[#cbc3d7] hover:text-white py-1.5 hover:underline"
                   >
-                    {sec.cta} →
+                    O pedir cita previa →
                   </a>
                 </div>
-              </Reveal>
-            )}
+              </div>
+            ))}
           </div>
-        </section>
-      ))}
+        </div>
+      </section>
 
-      {/* -------- INTERACTIVE LEAD CONTACT & BOOKING FORM -------- */}
-      <section id="contacto" className="py-20 px-6 lg:px-12 bg-[#15121b] border-t border-white/10 relative">
-        <div className="max-w-2xl mx-auto">
-          <Reveal>
-            <div className="lens-card rounded-3xl p-8 sm:p-10 border border-white/15 bg-[#1d1a23]">
-              <div className="text-center space-y-2 mb-8">
-                <span className="font-mono text-xs text-[#d0bcff] uppercase tracking-widest font-bold">
-                  Reserva o Consulta Directa
-                </span>
-                <h2 className="text-3xl font-bold text-white">Contacta con {t.name}</h2>
-                <p className="text-xs sm:text-sm text-[#cbc3d7]">
-                  Completa el formulario y nos pondremos en contacto en menos de 24 horas.
+      {/* -------- OPINIONES VERIFICADAS -------- */}
+      <section id="testimonios" className="py-20 px-6 sm:px-12 max-w-6xl mx-auto">
+        <div className="text-center max-w-2xl mx-auto mb-12">
+          <div className="font-mono text-xs text-[#a78bfa] uppercase tracking-widest">Google Reviews · 4.9 ★</div>
+          <h2 className="font-display font-bold text-2xl sm:text-3xl text-white mt-1">Lo que opinan nuestros clientes</h2>
+        </div>
+
+        <div className="grid md:grid-cols-3 gap-6">
+          {catData.reviews.map((r, i) => (
+            <div key={i} className="bg-[#15121f] border border-white/10 rounded-2xl p-6 relative">
+              <div className="flex text-amber-400 text-sm mb-3">{"★".repeat(r.rating)}</div>
+              <p className="text-xs sm:text-sm text-[#e2dcee] italic leading-relaxed">"{r.text}"</p>
+              <div className="mt-4 pt-3 border-t border-white/10 font-bold text-xs text-white flex items-center justify-between">
+                <span>{r.name}</span>
+                <span className="text-[#a78bfa] font-mono text-[10px]">Cliente Verificado ✓</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* -------- FORMULARIO DE RESERVA / CRM -------- */}
+      <section id="contacto" className="py-20 px-6 sm:px-12 bg-[#13101c] border-t border-white/10">
+        <div className="max-w-4xl mx-auto">
+          <div className="bg-[#1a1626] border border-white/15 rounded-3xl p-6 sm:p-10 shadow-2xl">
+            <div className="text-center max-w-xl mx-auto mb-8">
+              <h2 className="font-display font-bold text-2xl sm:text-3xl text-white">Solicita tu Cita o Presupuesto</h2>
+              <p className="text-xs sm:text-sm text-[#cbc3d7] mt-2">
+                Completa tus datos y nos pondremos en contacto contigo en menos de 1 hora.
+              </p>
+            </div>
+
+            {leadSent ? (
+              <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 rounded-2xl p-8 text-center space-y-2">
+                <div className="text-3xl">🎉</div>
+                <div className="font-bold text-lg">¡Solicitud recibida correctamente!</div>
+                <p className="text-xs text-emerald-200">
+                  El equipo de <strong>{t.name}</strong> te responderá a la brevedad. Tu solicitud ya quedó registrada en el CRM del negocio.
                 </p>
               </div>
-
-              {leadSent ? (
-                <div className="p-6 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-center space-y-2">
-                  <div className="text-2xl font-bold">🎉 ¡Solicitud Enviada con Éxito!</div>
-                  <p className="text-xs text-emerald-200">
-                    El equipo de <strong>{t.name}</strong> ha recibido tu mensaje. Si estás en modo prueba, el lead ya aparece registrado en tu CRM.
-                  </p>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmitLead} className="space-y-5">
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-mono uppercase tracking-wider text-[#cbc3d7] mb-2">
-                        Tu Nombre Completo *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={leadName}
-                        onChange={(e) => setLeadName(e.target.value)}
-                        placeholder="Ej. María García"
-                        className="w-full bg-[#0f0d15] border border-white/15 rounded-full px-4 py-3 text-sm text-white placeholder:text-[#958ea0] outline-none focus:border-[#8b5cf6] focus:ring-2 focus:ring-[#8b5cf6]/30 transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-mono uppercase tracking-wider text-[#cbc3d7] mb-2">
-                        Teléfono o Email *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={leadContact}
-                        onChange={(e) => setLeadContact(e.target.value)}
-                        placeholder="+34 600 123 456 / maria@email.com"
-                        className="w-full bg-[#0f0d15] border border-white/15 rounded-full px-4 py-3 text-sm text-white placeholder:text-[#958ea0] outline-none focus:border-[#8b5cf6] focus:ring-2 focus:ring-[#8b5cf6]/30 transition-all"
-                      />
-                    </div>
-                  </div>
-
+            ) : (
+              <form onSubmit={handleSubmitLead} className="space-y-4">
+                <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-mono uppercase tracking-wider text-[#cbc3d7] mb-2">
-                      Servicio de Interés
-                    </label>
+                    <label className="block text-xs font-mono text-[#cbc3d7] mb-1.5 uppercase">Nombre Completo *</label>
+                    <input
+                      required
+                      value={leadName}
+                      onChange={(e) => setLeadName(e.target.value)}
+                      placeholder="Ej. Laura Gómez"
+                      className="w-full bg-[#0d0b12] border border-white/15 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#8b5cf6] transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-mono text-[#cbc3d7] mb-1.5 uppercase">Teléfono o WhatsApp *</label>
+                    <input
+                      required
+                      value={leadContact}
+                      onChange={(e) => setLeadContact(e.target.value)}
+                      placeholder="+1 (555) 000-0000"
+                      className="w-full bg-[#0d0b12] border border-white/15 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#8b5cf6] transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-mono text-[#cbc3d7] mb-1.5 uppercase">Servicio Seleccionado</label>
                     <select
                       value={leadService}
                       onChange={(e) => setLeadService(e.target.value)}
-                      className="w-full bg-[#0f0d15] border border-white/15 rounded-full px-4 py-3 text-sm text-white outline-none focus:border-[#8b5cf6] cursor-pointer"
+                      className="w-full bg-[#0d0b12] border border-white/15 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#8b5cf6]"
                     >
-                      <option value="">Selecciona una opción...</option>
-                      {catData.items.map((item) => (
-                        <option key={item.name} value={item.name} className="bg-[#15121b] text-white">
-                          {item.name} ({item.price})
+                      <option value="">Selecciona un servicio...</option>
+                      {catData.items.map((it) => (
+                        <option key={it.id} value={it.name} className="bg-[#1a1626]">
+                          {it.name} ({it.formatted})
                         </option>
                       ))}
                     </select>
                   </div>
-
                   <div>
-                    <label className="block text-xs font-mono uppercase tracking-wider text-[#cbc3d7] mb-2">
-                      Detalles o Mensaje
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={leadMsg}
-                      onChange={(e) => setLeadMsg(e.target.value)}
-                      placeholder="Dinos la fecha deseada, hora o cualquier consulta..."
-                      className="w-full bg-[#0f0d15] border border-white/15 rounded-2xl p-4 text-sm text-white placeholder:text-[#958ea0] outline-none focus:border-[#8b5cf6] focus:ring-2 focus:ring-[#8b5cf6]/30 transition-all resize-none"
+                    <label className="block text-xs font-mono text-[#cbc3d7] mb-1.5 uppercase">Fecha Deseada</label>
+                    <input
+                      type="date"
+                      value={leadDate}
+                      onChange={(e) => setLeadDate(e.target.value)}
+                      className="w-full bg-[#0d0b12] border border-white/15 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-[#8b5cf6]"
                     />
                   </div>
+                </div>
 
-                  <button
-                    type="submit"
-                    className="w-full py-4 rounded-full font-bold text-sm text-white shadow-[0_0_25px_rgba(139,92,246,0.4)] transition-all hover:scale-[1.02] active:scale-[0.98]"
-                    style={{ background: t.site.themeColor || "#8b5cf6" }}
-                  >
-                    Confirmar & Enviar Solicitar →
-                  </button>
-                </form>
-              )}
-            </div>
-          </Reveal>
+                <div>
+                  <label className="block text-xs font-mono text-[#cbc3d7] mb-1.5 uppercase">Comentarios adicionales</label>
+                  <textarea
+                    rows={3}
+                    value={leadMsg}
+                    onChange={(e) => setLeadMsg(e.target.value)}
+                    placeholder="Escribe aquí cualquier preferencia o consulta..."
+                    className="w-full bg-[#0d0b12] border border-white/15 rounded-xl p-4 text-sm text-white outline-none focus:border-[#8b5cf6] resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-4 rounded-xl font-bold text-sm text-white bg-[#8b5cf6] hover:bg-[#7c3aed] shadow-[0_0_25px_rgba(139,92,246,0.5)] transition-all hover:scale-[1.01] active:scale-[0.99]"
+                >
+                  Confirmar Reserva / Enviar Mensaje →
+                </button>
+              </form>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* -------- FOOTER -------- */}
-      <footer className="py-12 px-6 lg:px-12 bg-[#0f0d15] border-t border-white/10 text-xs text-[#cbc3d7]">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-6">
-          <div className="space-y-1">
-            <div className="font-bold text-sm text-white">{t.name}</div>
+      {/* -------- GOOGLE MAPS & FOOTER -------- */}
+      <footer className="py-12 px-6 sm:px-12 bg-[#0a080f] border-t border-white/10 text-xs text-[#9d96aa]">
+        <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-8 items-center">
+          <div className="space-y-2">
+            <div className="font-bold text-base text-white">{t.name}</div>
             <div>{t.category} · {t.city}</div>
-            <div className="font-mono text-[11px] text-[#958ea0]">Contacto: {t.email} · {t.phone}</div>
+            <div className="font-mono text-[11px] text-[#8b5cf6]">Atención Directa: {t.phone} · {t.email}</div>
+            <p className="text-[11px] text-[#716a7e] pt-2">
+              © {new Date().getFullYear()} {t.name}. Todos los derechos reservados. Certificado SSL Activo y Seguro.
+            </p>
           </div>
-          <div className="font-mono text-[11px] text-[#958ea0]">
-            Sitio web impulsado por <strong className="text-white">Telar Platform</strong> · SSL Activo
+
+          {/* Simulated Google Maps Card */}
+          <div className="bg-[#15121f] border border-white/10 rounded-2xl p-4 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-[#8b5cf6]/20 border border-[#8b5cf6]/40 flex items-center justify-center text-xl shrink-0">
+              📍
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="font-bold text-white text-xs">Ubicación & Ficha Google Maps</div>
+              <div className="text-[11px] text-[#cbc3d7] truncate">{t.city} · Ficha Verificada</div>
+              <a
+                href={`https://maps.google.com/?q=${encodeURIComponent(`${t.name} ${t.city}`)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] font-bold text-[#a78bfa] hover:underline"
+              >
+                Ver cómo llegar en Google Maps →
+              </a>
+            </div>
           </div>
         </div>
       </footer>
+
+      {/* -------- FLOATING WIDGETS (WhatsApp & AI Chatbot) -------- */}
+      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
+        {/* WhatsApp Floating Button */}
+        <a
+          href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hola ${t.name}, me interesa cotizar un servicio.`)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="w-13 h-13 rounded-full bg-[#25D366] hover:bg-[#20bd5a] text-white flex items-center justify-center shadow-[0_4px_20px_rgba(37,211,102,0.4)] transition-all hover:scale-110"
+          title="Chatear por WhatsApp"
+        >
+          <I name="whatsapp" className="w-7 h-7 text-white" />
+        </a>
+
+        {/* AI Chatbot Floating Trigger */}
+        <button
+          onClick={() => setChatOpen(!chatOpen)}
+          className="w-13 h-13 rounded-full bg-[#8b5cf6] hover:bg-[#7c3aed] text-white flex items-center justify-center shadow-[0_4px_20px_rgba(139,92,246,0.5)] transition-all hover:scale-110"
+          title="Asistente Virtual"
+        >
+          <I name={chatOpen ? "x" : "spark"} className="w-6 h-6 text-white" />
+        </button>
+
+        {/* Floating Chat Box */}
+        {chatOpen && (
+          <div className="w-[340px] sm:w-[380px] bg-[#161224] border border-white/15 rounded-2xl shadow-2xl overflow-hidden flex flex-col anim-fade-up">
+            <div className="bg-[#8b5cf6] p-4 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center font-bold text-xs">AI</span>
+                <div>
+                  <div className="font-bold text-xs">Asistente de {t.name}</div>
+                  <div className="font-mono text-[10px] text-white/80">Responde al instante 24/7</div>
+                </div>
+              </div>
+              <button onClick={() => setChatOpen(false)} className="text-white/80 hover:text-white">✕</button>
+            </div>
+
+            <div className="p-4 h-64 overflow-y-auto space-y-3 bg-[#0f0c18] text-xs">
+              {chatMessages.map((msg, i) => (
+                <div key={i} className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}>
+                  <div
+                    className={`max-w-[80%] p-3 rounded-2xl ${
+                      msg.sender === "user"
+                        ? "bg-[#8b5cf6] text-white rounded-br-none"
+                        : "bg-[#1f1a2e] text-[#e0daec] border border-white/10 rounded-bl-none"
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleSendChat} className="p-3 bg-[#161224] border-t border-white/10 flex gap-2">
+              <input
+                value={userChatInput}
+                onChange={(e) => setUserChatInput(e.target.value)}
+                placeholder="Escribe tu consulta..."
+                className="flex-1 bg-[#0d0a15] border border-white/10 rounded-full px-4 py-2 text-xs text-white outline-none focus:border-[#8b5cf6]"
+              />
+              <button type="submit" className="bg-[#8b5cf6] text-white rounded-full px-4 py-2 text-xs font-bold hover:bg-[#7c3aed]">
+                Enviar
+              </button>
+            </form>
+          </div>
+        )}
+      </div>
+
+      {/* -------- CHECKOUT MODAL (STRIPE SIMULATOR) -------- */}
+      {checkoutModal.open && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#181427] border border-white/15 rounded-3xl max-w-md w-full p-6 text-white shadow-2xl relative anim-fade-up">
+            <button
+              onClick={() => setCheckoutModal({ open: false, item: null })}
+              className="absolute top-4 right-4 text-white/60 hover:text-white"
+            >
+              ✕
+            </button>
+
+            {paymentSuccess ? (
+              <div className="py-8 text-center space-y-3">
+                <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-500/50 text-emerald-400 flex items-center justify-center mx-auto text-3xl">
+                  ✓
+                </div>
+                <h3 className="font-bold text-lg">¡Pago Procesado con Éxito!</h3>
+                <p className="text-xs text-[#cbc3d7]">
+                  Recibo enviado a tu email. El cobro por <strong>{checkoutModal.item?.formatted}</strong> ha sido acreditado en la cuenta Stripe de {t.name}.
+                </p>
+                <button
+                  onClick={() => setCheckoutModal({ open: false, item: null })}
+                  className="bg-[#8b5cf6] hover:bg-[#7c3aed] text-white text-xs font-bold px-6 py-2.5 rounded-full mt-4"
+                >
+                  Cerrar
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-xs font-mono text-[#a78bfa]">
+                  <I name="lock" className="w-3.5 h-3.5" /> Pasarela Segura Stripe Connect
+                </div>
+                <h3 className="font-bold text-lg">{checkoutModal.item?.name}</h3>
+                <div className="flex justify-between items-center bg-[#0e0c15] p-3.5 rounded-xl border border-white/10">
+                  <span className="text-xs text-[#cbc3d7]">Total a pagar:</span>
+                  <span className="font-mono font-bold text-xl text-white">{checkoutModal.item?.formatted}</span>
+                </div>
+
+                <div className="space-y-3 pt-2">
+                  <div>
+                    <label className="block text-[11px] font-mono text-[#cbc3d7] mb-1">Nombre en la tarjeta</label>
+                    <input defaultValue="Laura Gómez" className="w-full bg-[#0e0c15] border border-white/15 rounded-lg px-3 py-2 text-xs text-white" />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-mono text-[#cbc3d7] mb-1">Número de tarjeta</label>
+                    <input defaultValue="4242 •••• •••• 4242" className="w-full bg-[#0e0c15] border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-mono text-[#cbc3d7] mb-1">Caducidad</label>
+                      <input defaultValue="12/28" className="w-full bg-[#0e0c15] border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-mono text-[#cbc3d7] mb-1">CVC</label>
+                      <input defaultValue="123" className="w-full bg-[#0e0c15] border border-white/15 rounded-lg px-3 py-2 text-xs text-white font-mono" />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setPaymentSuccess(true)}
+                  className="w-full py-3 rounded-xl font-bold text-xs text-white bg-emerald-500 hover:bg-emerald-600 shadow-lg transition-all"
+                >
+                  Pagar {checkoutModal.item?.formatted} con Tarjeta
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
