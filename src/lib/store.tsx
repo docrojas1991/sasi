@@ -29,6 +29,7 @@ import {
   type TenantStatus,
   type User,
 } from "./data";
+import { db, collection, doc, setDoc, getDocs } from "./firebase";
 
 export type View = "site" | "admin" | "tenant" | "preview";
 export type AdminPage =
@@ -140,6 +141,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     return TENANTS;
   });
+
+  // Try fetching remote tenants from Firestore on mount
+  useEffect(() => {
+    async function loadFirestoreTenants() {
+      try {
+        const querySnapshot = await getDocs(collection(db, "tenants"));
+        if (!querySnapshot.empty) {
+          const remoteList: Tenant[] = [];
+          querySnapshot.forEach((docSnap) => {
+            remoteList.push(docSnap.data() as Tenant);
+          });
+          if (remoteList.length > 0) {
+            setTenants((prev) => {
+              const remoteIds = new Set(remoteList.map((r) => r.id));
+              const localRemaining = prev.filter((p) => !remoteIds.has(p.id));
+              return [...remoteList, ...localRemaining];
+            });
+          }
+        }
+      } catch (err) {
+        console.warn("Firestore tenants sync offline fallback:", err);
+      }
+    }
+    loadFirestoreTenants();
+  }, []);
 
   // Persist tenants array to localStorage whenever it changes
   useEffect(() => {
@@ -265,6 +291,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...us,
         { id: nid("u"), name: input.owner, email: input.email, role: "Owner", tenantId: t.id, lastAccess: "ahora", status: "activo" },
       ]);
+      
+      // Sync to Firestore in background
+      try {
+        setDoc(doc(db, "tenants", t.id), t).catch((err) => console.warn("Firestore setDoc tenant warning:", err));
+      } catch (e) {
+        // ignore
+      }
+
       addLog("tenant.create", `${t.name} → ${t.slug}.${settings.baseDomain} (trial ${settings.trialDays}d)`);
       return t;
     },
@@ -272,7 +306,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const updateTenant = useCallback((id: string, patch: Partial<Tenant>) => {
-    setTenants((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    setTenants((ts) => {
+      const updated = ts.map((t) => (t.id === id ? { ...t, ...patch } : t));
+      const target = updated.find((t) => t.id === id);
+      if (target) {
+        try {
+          setDoc(doc(db, "tenants", id), target, { merge: true }).catch(() => {});
+        } catch (e) {}
+      }
+      return updated;
+    });
   }, []);
 
   const setTenantStatus = useCallback(
@@ -441,6 +484,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setTenants((ts) =>
         ts.map((t) => (t.id === tenantId ? { ...t, leadsCount: t.leadsCount + 1 } : t)),
       );
+      
+      // Save lead in Firestore
+      try {
+        setDoc(doc(db, "leads", newLead.id), newLead).catch((err) => console.warn("Firestore addLead warning:", err));
+      } catch (e) {}
+
       addLog("lead.created", `Nuevo lead recibido para ${name} (${contact}): "${message}"`, "info", name);
     },
     [addLog],

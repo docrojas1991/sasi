@@ -1,0 +1,50 @@
+{
+  "entities": {
+    "Tenant": {
+      "title": "Tenant",
+      "description": "A business tenant within the multi-tenant SaaS platform.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "category": { "type": "string" },
+        "city": { "type": "string" },
+        "owner": { "type": "string" },
+        "email": { "type": "string" },
+        "planId": { "type": "string" },
+        "status": { "type": "string" },
+        "customDomain": { "type": "string" },
+        "domainStatus": { "type": "string" },
+        "leadsCount": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "name", "slug", "planId", "status"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Inbound lead submitted through tenant websites or contact forms.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "source": { "type": "string" },
+        "date": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "tenantId", "name", "email", "status"]
+    }
+  },
+  "firestore": {
+    "/tenants/{tenantId}": {
+      "schema": "Tenant",
+      "description": "Tenant document collection"
+    },
+    "/leads/{leadId}": {
+      "schema": "Lead",
+      "description": "Leads collected per tenant"
+    }
+  }
+}
