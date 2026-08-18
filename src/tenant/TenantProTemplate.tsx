@@ -1,13 +1,23 @@
 import React, { useState } from "react";
 import { I } from "../components/icons";
 import { Badge, Reveal } from "../components/ui";
-import type { Tenant } from "../lib/data";
+import type { Tenant, SectionScheduleItem } from "../lib/data";
 
 interface TenantProTemplateProps {
   tenant: Tenant;
   onSendLead?: (name: string, contact: string, message: string) => void;
   isEditable?: boolean;
 }
+
+const DEFAULT_SCHEDULE_FALLBACK: SectionScheduleItem[] = [
+  { day: "Lunes", open: "09:00", close: "19:00", closed: false },
+  { day: "Martes", open: "09:00", close: "19:00", closed: false },
+  { day: "Miércoles", open: "09:00", close: "19:00", closed: false },
+  { day: "Jueves", open: "09:00", close: "19:00", closed: false },
+  { day: "Viernes", open: "09:00", close: "20:00", closed: false },
+  { day: "Sábado", open: "10:00", close: "15:00", closed: false },
+  { day: "Domingo", open: "10:00", close: "14:00", closed: true },
+];
 
 export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplateProps) {
   const [activePage, setActivePage] = useState("inicio");
@@ -21,10 +31,13 @@ export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplatePr
   const [leadMsg, setLeadMsg] = useState("");
   const [leadSent, setLeadSent] = useState(false);
 
+  // Gallery carousel index
+  const [carouselIndex, setCarouselIndex] = useState(0);
+
   // Floating Chatbot Widget (Customer Facing)
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<Array<{ sender: "bot" | "user"; text: string }>>([
-    { sender: "bot", text: `¡Hola! Bienvenido a ${t.name}. ¿Deseas agendar una cita, consultar precios o hablar por WhatsApp?` },
+    { sender: "bot", text: `¡Hola! Bienvenido a ${t.name}. ¿Deseas agendar una cita, consultar precios, horarios o hablar por WhatsApp?` },
   ]);
   const [userChatInput, setUserChatInput] = useState("");
 
@@ -46,8 +59,14 @@ export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplatePr
   });
 
   const site = t.site;
+  const currentPage = site.pages.find((p) => p.id === activePage) ?? site.pages[0];
   const whatsappNumber = configs?.cn_08?.phoneNumber || t.phone || "+15550192210";
   const cleanPhone = whatsappNumber.replace(/[^0-9]/g, "");
+
+  // Find custom added sections
+  const scheduleSections = currentPage.sections.filter((s) => s.type === "horarios" || s.schedule);
+  const gallerySections = currentPage.sections.filter((s) => s.type === "galeria" || (s.images && s.images.length > 0));
+  const customTextSections = currentPage.sections.filter((s) => s.type === "texto" || s.type === "faq");
 
   const handleSubmitLead = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,8 +97,8 @@ export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplatePr
       let botResponse = `Con gusto te ayudamos en ${t.name}. Puedes dejarnos tus datos en el formulario de contacto o llamarnos directamente al ${t.phone || "nuestro teléfono"}.`;
       if (query.toLowerCase().includes("precio") || query.toLowerCase().includes("costo") || query.toLowerCase().includes("cuanto")) {
         botResponse = `Nuestros servicios profesionales tienen tarifas transparentes desde las más básicas hasta paquetes integrales. Puedes ver la lista completa en la sección 'Servicios' o agendar una llamada.`;
-      } else if (query.toLowerCase().includes("cita") || query.toLowerCase().includes("reserva") || query.toLowerCase().includes("horario")) {
-        botResponse = `¡Perfecto! Atendemos de Lunes a Sábado de 09:00 a 19:00 en ${t.city}. Selecciona un horario en nuestro formulario de abajo para reservar tu turno.`;
+      } else if (query.toLowerCase().includes("cita") || query.toLowerCase().includes("reserva") || query.toLowerCase().includes("horario") || query.toLowerCase().includes("hora") || query.toLowerCase().includes("abierto")) {
+        botResponse = `¡Perfecto! Atendemos de Lunes a Sábado. Puedes revisar el módulo de 'Horarios de Apertura' en nuestro sitio o reservar directamente tu turno aquí.`;
       } else if (query.toLowerCase().includes("donde") || query.toLowerCase().includes("ubicacion") || query.toLowerCase().includes("direccion")) {
         botResponse = `Estamos ubicados céntricamente en ${t.city}. Revisa el mapa interactivo de Google Maps al final de la página.`;
       }
@@ -174,6 +193,8 @@ export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplatePr
         <div className="hidden md:flex items-center gap-1 bg-[#1c1827] border border-white/10 p-1 rounded-full text-xs font-semibold">
           <button onClick={() => setActivePage("inicio")} className={`px-4 py-1.5 rounded-full transition-all ${activePage === "inicio" ? "bg-[#8b5cf6] text-white" : "text-[#cbc3d7] hover:text-white"}`}>Inicio</button>
           <a href="#servicios" className="px-4 py-1.5 rounded-full text-[#cbc3d7] hover:text-white transition-all">Servicios</a>
+          <a href="#horarios" className="px-4 py-1.5 rounded-full text-[#cbc3d7] hover:text-white transition-all">Horarios</a>
+          <a href="#galeria" className="px-4 py-1.5 rounded-full text-[#cbc3d7] hover:text-white transition-all">Galería</a>
           <a href="#testimonios" className="px-4 py-1.5 rounded-full text-[#cbc3d7] hover:text-white transition-all">Opiniones</a>
           <a href="#contacto" className="px-4 py-1.5 rounded-full text-[#cbc3d7] hover:text-white transition-all">Contacto</a>
         </div>
@@ -279,6 +300,168 @@ export function TenantProTemplate({ tenant: t, onSendLead }: TenantProTemplatePr
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* -------- SECCIÓN HORARIOS FLEXIBLES & EDITABLES -------- */}
+      <section id="horarios" className="py-20 px-6 sm:px-12 max-w-6xl mx-auto">
+        {scheduleSections.length > 0 ? (
+          scheduleSections.map((sec) => {
+            const sched = sec.schedule || DEFAULT_SCHEDULE_FALLBACK;
+            return (
+              <div key={sec.id} className="bg-[#15121f] border border-white/10 rounded-3xl p-8 sm:p-12 shadow-xl">
+                <div className="grid md:grid-cols-2 gap-8 items-center">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 font-mono text-xs text-[#a78bfa] uppercase tracking-widest bg-[#8b5cf6]/15 border border-[#8b5cf6]/30 px-3 py-1 rounded-full mb-3">
+                      ⏰ Disponibilidad & Apertura
+                    </div>
+                    <h2 className="font-display font-bold text-2xl sm:text-3xl text-white">{sec.heading || "Horarios de Atención"}</h2>
+                    <p className="text-sm text-[#cbc3d7] mt-3 leading-relaxed">
+                      {sec.text || `Atendemos de forma continua en nuestras instalaciones de ${t.city}. Te recomendamos agendar tu cita con antelación para una atención sin esperas.`}
+                    </p>
+                    <div className="mt-6 flex items-center gap-3">
+                      <span className="w-3 h-3 rounded-full bg-emerald-400 anim-pulse-dot" />
+                      <span className="font-mono text-xs text-emerald-300 font-semibold">Abierto hoy · Reserva tu turno online</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#0e0b16] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-2.5">
+                    {sched.map((item) => (
+                      <div key={item.day} className="flex items-center justify-between text-xs py-1.5 border-b border-white/5 last:border-0">
+                        <span className="font-semibold text-white">{item.day}</span>
+                        {item.closed ? (
+                          <span className="font-mono text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded">Cerrado</span>
+                        ) : (
+                          <span className="font-mono text-[12px] text-[#c4b5fd] font-bold">
+                            {item.open} - {item.close}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        ) : (
+          /* Default Schedules fallback if none explicitly created yet */
+          <div className="bg-[#15121f] border border-white/10 rounded-3xl p-8 sm:p-12 shadow-xl">
+            <div className="grid md:grid-cols-2 gap-8 items-center">
+              <div>
+                <div className="inline-flex items-center gap-1.5 font-mono text-xs text-[#a78bfa] uppercase tracking-widest bg-[#8b5cf6]/15 border border-[#8b5cf6]/30 px-3 py-1 rounded-full mb-3">
+                  ⏰ Horarios de Atención
+                </div>
+                <h2 className="font-display font-bold text-2xl sm:text-3xl text-white">Horarios de Atención Semanal</h2>
+                <p className="text-sm text-[#cbc3d7] mt-3 leading-relaxed">
+                  Visítanos en {t.city} o comunícate directamente por teléfono o WhatsApp para coordinar tu cita o consulta.
+                </p>
+                <div className="mt-6 flex items-center gap-3">
+                  <span className="w-3 h-3 rounded-full bg-emerald-400 anim-pulse-dot" />
+                  <span className="font-mono text-xs text-emerald-300 font-semibold">Abierto hoy · Servicio Activo</span>
+                </div>
+              </div>
+
+              <div className="bg-[#0e0b16] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-2.5">
+                {DEFAULT_SCHEDULE_FALLBACK.map((item) => (
+                  <div key={item.day} className="flex items-center justify-between text-xs py-1.5 border-b border-white/5 last:border-0">
+                    <span className="font-semibold text-white">{item.day}</span>
+                    {item.closed ? (
+                      <span className="font-mono text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded">Cerrado</span>
+                    ) : (
+                      <span className="font-mono text-[12px] text-[#c4b5fd] font-bold">
+                        {item.open} - {item.close}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* -------- SECCIÓN GALERÍA / CARRUSEL DINÁMICO -------- */}
+      <section id="galeria" className="py-20 px-6 sm:px-12 bg-[#13101c] border-y border-white/10">
+        <div className="max-w-6xl mx-auto">
+          {gallerySections.length > 0 ? (
+            gallerySections.map((sec) => {
+              const imgs = sec.images && sec.images.length > 0 ? sec.images : [
+                "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&q=80",
+                "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&q=80",
+                "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800&q=80",
+              ];
+              const mode = sec.imageDisplayMode || "carousel";
+
+              return (
+                <div key={sec.id} className="space-y-8">
+                  <div className="text-center max-w-2xl mx-auto">
+                    <div className="font-mono text-xs text-[#a78bfa] uppercase tracking-widest">Fotos & Trabajos</div>
+                    <h2 className="font-display font-bold text-2xl sm:text-4xl text-white mt-1">{sec.heading || "Galería de Instalaciones"}</h2>
+                    <p className="text-sm text-[#cbc3d7] mt-2">{sec.text || "Conoce nuestros espacios, acabados y experiencia en fotos reales."}</p>
+                  </div>
+
+                  {mode === "carousel" ? (
+                    <div className="relative rounded-3xl overflow-hidden max-w-4xl mx-auto border border-white/15 shadow-2xl group">
+                      <img
+                        src={imgs[carouselIndex % imgs.length]}
+                        alt="Galeria"
+                        className="w-full aspect-[16/9] object-cover transition-all duration-500"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent flex items-end justify-between p-6">
+                        <div className="font-mono text-xs text-white/90 bg-black/50 px-3 py-1.5 rounded-full backdrop-blur-md">
+                          Foto {((carouselIndex % imgs.length) + 1)} de {imgs.length}
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => setCarouselIndex((prev) => (prev > 0 ? prev - 1 : imgs.length - 1))}
+                            className="w-10 h-10 rounded-full bg-black/60 hover:bg-[#8b5cf6] text-white flex items-center justify-center backdrop-blur-md transition-all shadow-lg"
+                          >
+                            ←
+                          </button>
+                          <button
+                            onClick={() => setCarouselIndex((prev) => (prev + 1) % imgs.length)}
+                            className="w-10 h-10 rounded-full bg-black/60 hover:bg-[#8b5cf6] text-white flex items-center justify-center backdrop-blur-md transition-all shadow-lg"
+                          >
+                            →
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Grid Display Mode */
+                    <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
+                      {imgs.map((url, idx) => (
+                        <div key={idx} className="rounded-2xl overflow-hidden border border-white/10 group hover:border-[#8b5cf6]/50 transition-all">
+                          <img src={url} alt="Gallery item" className="w-full aspect-[4/3] object-cover group-hover:scale-105 transition-transform duration-300" />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          ) : (
+            /* Default Gallery Fallback */
+            <div className="space-y-8">
+              <div className="text-center max-w-2xl mx-auto">
+                <div className="font-mono text-xs text-[#a78bfa] uppercase tracking-widest">Nuestras Instalaciones</div>
+                <h2 className="font-display font-bold text-2xl sm:text-4xl text-white mt-1">Galería de Espacios & Trabajos</h2>
+                <p className="text-sm text-[#cbc3d7] mt-2">Ambiente profesional cuidado al detalle para brindarte la mejor experiencia.</p>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-6">
+                {[
+                  "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&q=80",
+                  "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&q=80",
+                  "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800&q=80",
+                ].map((url, idx) => (
+                  <div key={idx} className="rounded-2xl overflow-hidden border border-white/10 group hover:border-[#8b5cf6]/50 transition-all shadow-lg">
+                    <img src={url} alt="Gallery item" className="w-full aspect-[4/3] object-cover group-hover:scale-105 transition-transform duration-300" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

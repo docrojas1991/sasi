@@ -511,16 +511,55 @@ export function UsersPage() {
 /* ================= WEBSITES ================= */
 
 export function WebsitesPage() {
-  const { tenants, settings, enter, toast } = useStore();
+  const { tenants, settings, enter, updateSite, toast } = useStore();
   const published = tenants.filter((t) => t.site.published).length;
+
+  const quickAddSection = (tenantId: string, type: "horarios" | "galeria" | "testimonios") => {
+    const t = tenants.find((item) => item.id === tenantId);
+    if (!t) return;
+    const page = t.site.pages[0];
+    if (!page) return;
+
+    let newSec: any = {
+      id: `sec-${Date.now()}`,
+      type,
+      heading: type === "horarios" ? "Horarios de Atención" : type === "galeria" ? "Galería de Fotos & Instalaciones" : "Opiniones de Clientes",
+      text: type === "horarios" ? "Disponibilidad de atención presencial y citas previas." : "Imágenes reales de nuestros espacios y trabajos.",
+      cta: "Contactar",
+    };
+
+    if (type === "horarios") {
+      newSec.schedule = [
+        { day: "Lunes", open: "09:00", close: "19:00", closed: false },
+        { day: "Martes", open: "09:00", close: "19:00", closed: false },
+        { day: "Miércoles", open: "09:00", close: "19:00", closed: false },
+        { day: "Jueves", open: "09:00", close: "19:00", closed: false },
+        { day: "Viernes", open: "09:00", close: "20:00", closed: false },
+        { day: "Sábado", open: "10:00", close: "15:00", closed: false },
+        { day: "Domingo", open: "10:00", close: "14:00", closed: true },
+      ];
+    } else if (type === "galeria") {
+      newSec.images = [
+        "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&q=80",
+        "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&q=80",
+        "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800&q=80",
+      ];
+      newSec.imageDisplayMode = "carousel";
+    }
+
+    const pages = t.site.pages.map((p, idx) => (idx === 0 ? { ...p, sections: [...p.sections, newSec] } : p));
+    updateSite(tenantId, { pages });
+    toast(`¡Sección de ${type} añadida al sitio de ${t.name}!`);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <p className="text-[13.5px] text-mut">
-          <strong className="text-ink">{published}</strong> de <strong className="text-ink">{tenants.length}</strong> sitios publicados · todos con SSL y sitemap automático.
+          <strong className="text-ink">{published}</strong> de <strong className="text-ink">{tenants.length}</strong> sitios publicados · todos con SSL, horarios flexibles y galerías activas.
         </p>
-        <button onClick={() => toast("Editor global: abre un tenant para editar su sitio")} className="text-[12.5px] font-bold text-moss hover:underline underline-offset-4">
-          Convención: plantilla → tenant → publicar
+        <button onClick={() => toast("Super Admin puede entrar a cualquier tenant para personalizar secciones e imágenes")} className="text-[12.5px] font-bold text-moss hover:underline underline-offset-4">
+          Control Total: Secciones · Horarios · Carruseles
         </button>
       </div>
       <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -534,6 +573,9 @@ export function WebsitesPage() {
                   <span className={`w-1.5 h-1.5 rounded-full ${t.site.published ? "bg-mint anim-pulse-dot" : "bg-amber"}`} />
                   {t.site.published ? "PUBLICADO" : "BORRADOR"}
                 </span>
+                <span className="absolute bottom-2 right-2 bg-ink/80 text-white font-mono text-[10px] px-2 py-0.5 rounded backdrop-blur-sm">
+                  {t.site.pages[0]?.sections?.length || 1} secciones
+                </span>
               </div>
               <div className="p-5">
                 <div className="flex items-center justify-between gap-3">
@@ -543,10 +585,28 @@ export function WebsitesPage() {
                   </div>
                   <Spark data={t.visits.slice(-8)} w={70} h={26} />
                 </div>
+
+                {/* Quick Add Section shortcuts from Super Admin */}
+                <div className="mt-3 pt-3 border-t border-line/60 flex items-center gap-1.5 flex-wrap">
+                  <span className="font-mono text-[10px] text-mut">+ Sección:</span>
+                  <button
+                    onClick={() => quickAddSection(t.id, "horarios")}
+                    className="text-[10px] font-semibold bg-tx/5 hover:bg-foam hover:text-moss text-mut px-2 py-0.5 rounded border border-line transition-colors"
+                  >
+                    ⏰ Horarios
+                  </button>
+                  <button
+                    onClick={() => quickAddSection(t.id, "galeria")}
+                    className="text-[10px] font-semibold bg-tx/5 hover:bg-foam hover:text-moss text-mut px-2 py-0.5 rounded border border-line transition-colors"
+                  >
+                    🖼️ Carrusel
+                  </button>
+                </div>
+
                 <div className="flex items-center justify-between mt-4">
                   <Badge tone="gray">{t.site.template}</Badge>
                   <button onClick={() => enter("tenant", t.id, true)} className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-moss hover:gap-2.5 transition-all">
-                    Editar <I name="arrow" className="w-3.5 h-3.5" />
+                    Gestionar Sitio <I name="arrow" className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>

@@ -6,12 +6,22 @@
 export type TenantStatus = "activo" | "trial" | "suspendido";
 export type DomainStatus = "ninguno" | "pendiente" | "verificado";
 
+export interface SectionScheduleItem {
+  day: string;
+  open: string;
+  close: string;
+  closed?: boolean;
+}
+
 export interface SiteSection {
   id: string;
-  type: string;
+  type: "hero" | "servicios" | "galeria" | "horarios" | "contacto" | "faq" | "texto" | string;
   heading: string;
   text: string;
-  cta: string;
+  cta?: string;
+  imageDisplayMode?: "carousel" | "grid" | "single";
+  images?: string[];
+  schedule?: SectionScheduleItem[];
 }
 export interface SitePage {
   id: string;
